@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
   experimental: {
     agentFeedback: true,
   },
