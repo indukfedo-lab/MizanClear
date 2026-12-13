@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
+  outputFileTracingIncludes: {
+    "/api/sticker/verify": ["./node_modules/@sparticuz/chromium/**/*"],
+  },
   experimental: {
     agentFeedback: true,
   },

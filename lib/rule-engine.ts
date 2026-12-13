@@ -91,9 +91,6 @@ export async function runDeterministicAudit(
   let fIdx = 1;
   const nextCode = () => `F-${String(fIdx++).padStart(2, "0")}`;
 
-  // ------------------------------------------------------------------
-  // STEP 1: Jurisdiction Router & Prohibited Medical Claims (DM vs EDE)
-  // ------------------------------------------------------------------
   const t1 = Date.now();
   const matchedMedClaims: {
     claim: string;
