@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { runDeterministicAudit, ExtractedDossier } from "@/lib/rule-engine";
+import { withGeminiRetry, formatGeminiRouteError } from "@/lib/gemini-retry";
 
 export const maxDuration = 60;
 
@@ -132,7 +133,8 @@ RULES:
 
     // 2. Ekstraksi Multimodal Terstruktur via Gemini 3.5 Flash-Lite
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-    const extractionRes = await ai.models.generateContent({
+    const extractionRes = await withGeminiRetry(() =>
+      ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
       contents: [{ role: "user", parts }],
       config: {
@@ -191,7 +193,8 @@ RULES:
           ],
         },
       },
-    });
+    }),
+    );
 
     const parsed = JSON.parse(
       extractionRes.text || "{}",
@@ -307,8 +310,10 @@ RULES:
       auditLog: newLog,
     });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Agent execution failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const { message, status } = formatGeminiRouteError(
+      err,
+      "Agent execution failed",
+    );
+    return NextResponse.json({ error: message }, { status });
   }
 }

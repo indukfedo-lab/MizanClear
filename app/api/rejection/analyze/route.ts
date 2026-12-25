@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { GoogleGenAI, Type } from "@google/genai";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { withGeminiRetry, formatGeminiRouteError } from "@/lib/gemini-retry";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,7 +15,8 @@ export async function POST(req: NextRequest) {
     }
 
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-    const res = await ai.models.generateContent({
+    const res = await withGeminiRetry(() =>
+      ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
       contents: [
         {
@@ -55,7 +57,8 @@ Notice Text: ${rawText}`,
           required: ["rootCauses", "syncedChanges", "rebuttalLetter"],
         },
       },
-    });
+    }),
+    );
 
     const result = JSON.parse(res.text || "{}");
 
@@ -77,8 +80,10 @@ Notice Text: ${rawText}`,
 
     return NextResponse.json({ ...result, auditLog });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : "Rejection analysis failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const { message, status } = formatGeminiRouteError(
+      err,
+      "Rejection analysis failed",
+    );
+    return NextResponse.json({ error: message }, { status });
   }
 }
