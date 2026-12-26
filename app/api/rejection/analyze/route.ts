@@ -4,6 +4,8 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { withGeminiRetry, formatGeminiRouteError } from "@/lib/gemini-retry";
 
+export const maxDuration = 60;
+
 export async function POST(req: NextRequest) {
   try {
     const { dossierId, refId, productName, rawText } = await req.json();

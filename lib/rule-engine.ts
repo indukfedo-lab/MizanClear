@@ -337,12 +337,18 @@ export async function runDeterministicAudit(
   }
 
   if (extracted.hasHalalClaimOnPack || extracted.halalIssuerName) {
-    const issuerLower = (extracted.halalIssuerName || "").toLowerCase();
-    const isHcbListed = activeHcbs.some(
-      (h) =>
-        issuerLower.includes(h.key_name.toLowerCase().split(" ")[0]) ||
-        h.key_name.toLowerCase().includes(issuerLower),
-    );
+    const issuerLower = (extracted.halalIssuerName || "").trim().toLowerCase();
+    const isHcbListed =
+      issuerLower.length >= 3 &&
+      activeHcbs.some((h) => {
+        const hName = String(h.key_name || "").trim().toLowerCase();
+        return (
+          hName.length > 0 &&
+          (issuerLower === hName ||
+            issuerLower.includes(hName) ||
+            (issuerLower.length >= 8 && hName.includes(issuerLower)))
+        );
+      });
     const isHalalExpired =
       extracted.halalExpiryDate &&
       new Date(extracted.halalExpiryDate) < new Date();
@@ -401,11 +407,18 @@ export async function runDeterministicAudit(
       licenseText.includes("perfume"),
   );
 
+  const missingLicense =
+    !fileMap.license &&
+    (!extracted.tradeLicenseActivities ||
+      extracted.tradeLicenseActivities.length === 0);
+
   if (!hasValidCosmeticActivity) {
     findings.push({
       code: nextCode(),
       severity: "Critical",
-      issue: `Trade License Activity Mismatch (Missing Cosmetics Trading Code 4772002 / 4649014)`,
+      issue: missingLicense
+        ? "Missing UAE Trade License (Required for Montaji Importer Verification)"
+        : "Trade License Activity Mismatch (Missing Cosmetics Trading Code 4772002 / 4649014)",
       source_doc: fileMap.license || "UAE Trade License",
       citation: "Dubai Municipality Montaji Importer Eligibility Rules",
       recommended_fix:
@@ -422,7 +435,9 @@ export async function runDeterministicAudit(
     status: hasValidCosmeticActivity ? "pass" : "critical",
     summary: hasValidCosmeticActivity
       ? `Trade license #${extracted.tradeLicenseNumber || "N/A"} includes valid cosmetics trading activity for Montaji.`
-      : `Trade license #${extracted.tradeLicenseNumber || "N/A"} (${(extracted.tradeLicenseActivities || []).join(", ") || "Unknown"}) lacks required Cosmetics Trading activity code (4772002 / 4649014).`,
+      : missingLicense
+        ? "No UAE Trade License uploaded or extracted. A UAE importer license with Cosmetics Trading activity (4772002 / 4649014) is required for Montaji."
+        : `Trade license #${extracted.tradeLicenseNumber || "N/A"} (${(extracted.tradeLicenseActivities || []).join(", ") || "Unknown"}) lacks required Cosmetics Trading activity code (4772002 / 4649014).`,
     citation: "DM Montaji Portal Importer Eligibility Rules",
   });
 
@@ -441,7 +456,7 @@ export async function runDeterministicAudit(
       source_doc: fileMap.artwork || "Packaging Artwork",
       citation: "DM-HSD-GU116-CPCP2 V2.1 Cl. 8.3",
       recommended_fix:
-        "Generate print-ready RTL Arabic–English compliance sticker via Remediation Studio.",
+        "Generate print-ready RTL Arabic–English compliance sticker via Fix Issues.",
     });
   }
 
@@ -468,17 +483,21 @@ export async function runDeterministicAudit(
   }
 
   // Hague Apostille untuk FSC negara Konvensi Den Haag
-  const needsApostille = hagueCountries.some(
-    (c) =>
-      c.key_name.toLowerCase() ===
-      (extracted.countryOfOrigin || "").toLowerCase(),
-  );
+  const normalizedOrigin = (extracted.countryOfOrigin || "")
+    .trim()
+    .replace(/^made\s+in\s+/i, "")
+    .trim();
+  const needsApostille =
+    normalizedOrigin.length > 0 &&
+    hagueCountries.some(
+      (c) => c.key_name.toLowerCase() === normalizedOrigin.toLowerCase(),
+    );
   if (needsApostille && !extracted.fscHasApostille) {
-    conflicts.push(`${extracted.countryOfOrigin} FSC lacks Hague Apostille`);
+    conflicts.push(`${normalizedOrigin} FSC lacks Hague Apostille`);
     findings.push({
       code: nextCode(),
       severity: "Critical",
-      issue: `Free Sale Certificate from ${extracted.countryOfOrigin} Missing Hague Apostille`,
+      issue: `Free Sale Certificate from ${normalizedOrigin} Missing Hague Apostille`,
       source_doc: fileMap.fsc || "Free Sale Certificate",
       citation: "Hague Apostille Convention / DM Montaji Practice",
       recommended_fix:

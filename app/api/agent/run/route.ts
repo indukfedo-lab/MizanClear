@@ -76,7 +76,7 @@ function unpackCoaIngredients(
 
 export async function POST(req: NextRequest) {
   try {
-    const { dossierId } = await req.json();
+    const { dossierId, activeSlotIds } = await req.json();
     if (!dossierId) {
       return NextResponse.json(
         { error: "dossierId is required" },
@@ -97,6 +97,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const activeFiles =
+      Array.isArray(activeSlotIds) && activeSlotIds.length > 0
+        ? files.filter((f) => activeSlotIds.includes(f.slot_id))
+        : files;
+
+    if (activeFiles.length === 0) {
+      return NextResponse.json(
+        { error: "No active uploaded files found for this dossier" },
+        { status: 400 },
+      );
+    }
+
     // 1. Unduh seluruh file PDF/PNG asli dari Supabase Storage untuk dikirim ke Gemini Multimodal
     const fileMap: Record<string, string> = {};
     const parts: Array<
@@ -112,7 +124,7 @@ RULES:
       },
     ];
 
-    for (const f of files) {
+    for (const f of activeFiles) {
       fileMap[f.slot_id] = f.file_name;
       const { data: blob, error: dlErr } = await supabase.storage
         .from("dossiers")
@@ -203,13 +215,16 @@ RULES:
     const extracted: ExtractedDossier = {
       productName: parsed.productName?.trim() || "",
       productNameAr: parsed.productNameAr?.trim() || "",
-      categoryType:
-        parsed.categoryType === "rinse-off" ? "rinse-off" : "leave-on",
+      categoryType: /rinse/i.test(parsed.categoryType || "")
+        ? "rinse-off"
+        : "leave-on",
       netVolume: parsed.netVolume?.trim() || "",
       pao: parsed.pao?.trim() || "",
       batchNumber: parsed.batchNumber?.trim() || "",
       expiryDate: parsed.expiryDate?.trim() || "",
-      countryOfOrigin: parsed.countryOfOrigin?.trim() || "",
+      countryOfOrigin: (parsed.countryOfOrigin?.trim() || "")
+        .replace(/^made\s+in\s+/i, "")
+        .trim(),
       manufacturerName: parsed.manufacturerName?.trim() || "",
       manufacturerAddressCoa: parsed.manufacturerAddressCoa?.trim() || "",
       manufacturerAddressFsc: parsed.manufacturerAddressFsc?.trim() || "",

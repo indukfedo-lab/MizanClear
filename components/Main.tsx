@@ -290,12 +290,13 @@ export default function Main() {
 
   // 1. Real File Upload to Supabase Storage (preserves exact /api/upload contract)
   const handleFileUpload = async (slotId: UploadSlot["id"], file: File) => {
+    const replacingDemo = slots.some((s) => s.file?.isSample);
     setUploadingSlot(slotId);
     try {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("slotId", slotId);
-      if (dossierId) formData.append("dossierId", dossierId);
+      if (dossierId && !replacingDemo) formData.append("dossierId", dossierId);
 
       const res = await fetch("/api/upload", { method: "POST", body: formData });
       const data = await res.json();
@@ -314,9 +315,24 @@ export default function Main() {
                   isSample: false,
                 },
               }
-            : s
+            : replacingDemo
+              ? { ...s, file: null }
+              : s
         )
       );
+      if (replacingDemo) {
+        setAuditComplete(false);
+        setExtracted(null);
+        setFindings([]);
+        setTraceSteps([]);
+        setMatchedMedClaims([]);
+        setUndeclaredAllergens([]);
+        setHasAha(false);
+        setVisualVerified(false);
+        setPdfDownloadUrl(null);
+        setVisualNotes("");
+        setVisualChecks((prev) => prev.map((c) => ({ ...c, status: "idle" })));
+      }
       showToast(`Uploaded ${file.name}`, "success");
     } catch (err: unknown) {
       showToast(err instanceof Error ? err.message : "Upload error", "error");
@@ -383,11 +399,15 @@ export default function Main() {
     setUndeclaredAllergens([]);
     setExpandedFindingCode(null);
 
+    const activeSlotIds = slots
+      .filter((s) => s.file !== null)
+      .map((s) => s.id);
+
     try {
       const res = await fetch("/api/agent/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dossierId: activeDossierId }),
+        body: JSON.stringify({ dossierId: activeDossierId, activeSlotIds }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Compliance check failed");
@@ -460,6 +480,12 @@ export default function Main() {
   const compliantClaimAr = hasProhibitedClaim
     ? "يساعد على تحسين المظهر العام للبشرة (ادعاء تجميلي متوافق مع بلدية دبي)."
     : "لم يتم رصد ادعاءات طبية محظورة على العبوة.";
+  const stickerClaimEn = hasProhibitedClaim
+    ? claimAccepted
+      ? compliantClaimEn
+      : originalClaim
+    : extracted?.claimsDetected?.[0]?.trim() || "";
+  const stickerClaimAr = hasProhibitedClaim ? compliantClaimAr : "";
   const claimCitation =
     matchedMedClaims[0]?.citation || "DM-HSD-GU116-CPCP2 V2.1 Cl. 4.2 / GSO 2528:2024";
 
@@ -570,8 +596,8 @@ Prepared via MizanClear Pre-Clearance Copilot.`;
           stickerData: {
             productName,
             productNameAr,
-            claimEn: claimAccepted ? compliantClaimEn : originalClaim,
-            claimAr: compliantClaimAr,
+            claimEn: stickerClaimEn,
+            claimAr: stickerClaimAr,
             netVolume: stickerNetVolume,
             inciEn: inciWithAllergensEn,
             inciAr: inciWithAllergensAr,
@@ -1982,9 +2008,11 @@ Prepared via MizanClear Pre-Clearance Copilot.`;
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-b border-slate-300 pb-3">
                           <div className="space-y-1.5 text-[11px] text-slate-800 min-w-0 break-words">
                             <div className="text-xs font-bold text-slate-950">{productName}</div>
-                            <p className="text-[10.5px] text-slate-600 leading-relaxed">
-                              {claimAccepted ? compliantClaimEn : originalClaim}
-                            </p>
+                            {stickerClaimEn && (
+                              <p className="text-[10.5px] text-slate-600 leading-relaxed">
+                                {stickerClaimEn}
+                              </p>
+                            )}
                             <div className="font-semibold text-[10.5px]">
                               Net Vol: {stickerNetVolume}
                             </div>
@@ -2006,9 +2034,11 @@ Prepared via MizanClear Pre-Clearance Copilot.`;
                             style={{ fontFamily: "'Noto Sans Arabic', sans-serif" }}
                           >
                             <div className="text-xs font-bold text-slate-950">{productNameAr}</div>
-                            <p className="text-[10.5px] text-slate-600 leading-relaxed">
-                              {compliantClaimAr}
-                            </p>
+                            {stickerClaimAr && (
+                              <p className="text-[10.5px] text-slate-600 leading-relaxed">
+                                {stickerClaimAr}
+                              </p>
+                            )}
                             <div className="font-semibold text-[10.5px]">
                               الحجم الصافي: {stickerNetVolumeAr}
                             </div>
@@ -2063,8 +2093,8 @@ Prepared via MizanClear Pre-Clearance Copilot.`;
                         <button
                           type="button"
                           onClick={handleRunVisualSelfCheck}
-                          disabled={isVerifyingVisual}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-medium transition-colors shrink-0"
+                          disabled={!auditComplete || isVerifyingVisual}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-medium transition-colors shrink-0"
                         >
                           {isVerifyingVisual ? (
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -2149,7 +2179,9 @@ Prepared via MizanClear Pre-Clearance Copilot.`;
 
                         {!(visualVerified && pdfDownloadUrl) && (
                           <p className="text-[11px] text-slate-500">
-                            Run Label Quality Check to generate verified PDF.
+                            {!auditComplete
+                              ? "Run a compliance check first to verify and download the label."
+                              : "Run Label Quality Check to generate verified PDF."}
                           </p>
                         )}
                       </div>

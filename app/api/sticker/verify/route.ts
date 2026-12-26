@@ -8,6 +8,15 @@ import { withGeminiRetry, formatGeminiRouteError } from "@/lib/gemini-retry";
 
 export const maxDuration = 60;
 
+function escapeHtml(str: string): string {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function buildStickerHtml(params: {
   productName: string;
   productNameAr: string;
@@ -23,6 +32,46 @@ function buildStickerHtml(params: {
   importer: string;
   pao: string;
 }) {
+  const productName = escapeHtml(
+    params.productName || "Not declared on uploaded pack",
+  );
+  const productNameAr = escapeHtml(
+    params.productNameAr || "غير مصرح به على العبوة",
+  );
+  const claimEn = params.claimEn?.trim()
+    ? escapeHtml(params.claimEn.trim())
+    : "";
+  const claimAr = params.claimAr?.trim()
+    ? escapeHtml(params.claimAr.trim())
+    : "";
+  const netVolumeEn = escapeHtml(
+    params.netVolume || "Not declared on uploaded pack",
+  );
+  const netVolumeAr = escapeHtml(
+    params.netVolume || "غير مصرح به على العبوة",
+  );
+  const inciEn = escapeHtml(
+    params.inciEn || "Pending CoA / Not declared on uploaded pack",
+  );
+  const inciAr = escapeHtml(
+    params.inciAr || "بانتظار شهادة التحليل CoA / غير مصرح به على العبوة",
+  );
+  const cleanedOrigin = (params.origin || "")
+    .trim()
+    .replace(/^made\s+in\s+/i, "")
+    .trim();
+  const originDisplay =
+    cleanedOrigin &&
+    cleanedOrigin.toLowerCase() !== "not declared on uploaded pack"
+      ? `Made in ${escapeHtml(cleanedOrigin)}`
+      : "Not declared on uploaded pack";
+  const batch = escapeHtml(params.batch || "Not declared on uploaded pack");
+  const expiry = escapeHtml(params.expiry || "Not declared on uploaded pack");
+  const importer = escapeHtml(
+    params.importer || "Pending UAE Importer Details",
+  );
+  const pao = escapeHtml(params.pao || "Not declared");
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -44,10 +93,10 @@ function buildStickerHtml(params: {
   <div class="sticker">
     <div class="grid">
       <div>
-        <h1>${params.productName || "Not declared on uploaded pack"}</h1>
-        <p>${params.claimEn || "No claims declared on uploaded pack"}</p>
-        <p><strong>Net Vol:</strong> ${params.netVolume || "Not declared on uploaded pack"}</p>
-        <p><strong>Ingredients (INCI):</strong> ${params.inciEn || "Pending CoA / Not declared on uploaded pack"}</p>
+        <h1>${productName}</h1>
+        ${claimEn ? `<p>${claimEn}</p>` : ""}
+        <p><strong>Net Vol:</strong> ${netVolumeEn}</p>
+        <p><strong>Ingredients (INCI):</strong> ${inciEn}</p>
         ${
           params.includeAhaAlert
             ? `<div class="alert"><strong>SUNBURN ALERT (AHA):</strong> This product contains an Alpha Hydroxy Acid (AHA) that may increase your skin's sensitivity to the sun. Use a sunscreen, wear protective clothing, and limit sun exposure while using this product and for a week afterwards. Avoid eye contact. Discontinue if irritation occurs.</div>`
@@ -55,10 +104,10 @@ function buildStickerHtml(params: {
         }
       </div>
       <div class="col-ar" dir="rtl">
-        <h1>${params.productNameAr || "غير مصرح به على العبوة"}</h1>
-        <p>${params.claimAr || "لا توجد ادعاءات مصرح بها على العبوة"}</p>
-        <p><strong>الحجم الصافي:</strong> ${params.netVolume || "غير مصرح به على العبوة"}</p>
-        <p><strong>المكونات:</strong> ${params.inciAr || "بانتظار شهادة التحليل CoA / غير مصرح به على العبوة"}</p>
+        <h1>${productNameAr}</h1>
+        ${claimAr ? `<p>${claimAr}</p>` : ""}
+        <p><strong>الحجم الصافي:</strong> ${netVolumeAr}</p>
+        <p><strong>المكونات:</strong> ${inciAr}</p>
         ${
           params.includeAhaAlert
             ? `<div class="alert"><strong>تحذير من حروق الشمس (AHA):</strong> يحتوي هذا المنتج على حمض ألفا هيدروكسي الذي قد يزيد حساسية البشرة للشمس. استخدم واقياً للشمس، وارتدِ ملابس واقية، وقلل التعرض للشمس أثناء الاستخدام ولمدة أسبوع بعده. تجنب ملامسة العينين. أوقف الاستخدام عند حدوث تهيج.</div>`
@@ -68,14 +117,10 @@ function buildStickerHtml(params: {
     </div>
     <div class="footer">
       <div>
-        <div><strong>Origin:</strong> ${
-          params.origin && params.origin !== "Not declared on uploaded pack"
-            ? `Made in ${params.origin}`
-            : "Not declared on uploaded pack"
-        }</div>
-        <div><strong>Batch:</strong> ${params.batch || "Not declared on uploaded pack"} &bull; <strong>EXP:</strong> ${params.expiry || "Not declared on uploaded pack"} &bull; <strong>Importer:</strong> ${params.importer || "Pending UAE Importer Details"}</div>
+        <div><strong>Origin:</strong> ${originDisplay}</div>
+        <div><strong>Batch:</strong> ${batch} &bull; <strong>EXP:</strong> ${expiry} &bull; <strong>Importer:</strong> ${importer}</div>
       </div>
-      <div style="font-weight:700;border:1.5px solid #0f172a;border-radius:6px;padding:4px 8px;">PAO: ${params.pao || "Not declared"}</div>
+      <div style="font-weight:700;border:1.5px solid #0f172a;border-radius:6px;padding:4px 8px;">PAO: ${pao}</div>
     </div>
   </div>
 </body>
