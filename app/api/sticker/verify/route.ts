@@ -4,6 +4,7 @@ import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 import { GoogleGenAI, Type } from "@google/genai";
 import { getSupabaseAdmin } from "@/lib/supabase";
+import { withGeminiRetry, formatGeminiRouteError } from "@/lib/gemini-retry";
 
 export const maxDuration = 60;
 
@@ -119,7 +120,8 @@ export async function POST(req: NextRequest) {
 
     // 2. Closed-Loop Visual Verifier: kirim PNG asli ke Gemini Vision
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-    const visionRes = await ai.models.generateContent({
+    const visionRes = await withGeminiRetry(() =>
+      ai.models.generateContent({
       model: "gemini-3.5-flash-lite",
       contents: [
         {
@@ -156,7 +158,8 @@ export async function POST(req: NextRequest) {
           required: ["rtl", "font", "dm14", "gso80", "notes"],
         },
       },
-    });
+    }),
+    );
 
     const checks = JSON.parse(visionRes.text || "{}");
     const allPassed = Boolean(
@@ -211,8 +214,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     if (browser) await browser.close();
-    const message =
-      err instanceof Error ? err.message : "Visual verification failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const { message, status } = formatGeminiRouteError(
+      err,
+      "Visual verification failed",
+    );
+    return NextResponse.json({ error: message }, { status });
   }
 }
